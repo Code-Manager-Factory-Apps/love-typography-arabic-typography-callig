@@ -8,6 +8,7 @@ import Studio from './features/studio/Studio.jsx';
 import Profile from './features/profile/Profile.jsx';
 import { fonts } from './shared/fonts.ts';
 import { requestUpgrade } from './shared/entitlements.ts';
+import { setSide, syncDocumentSide, useSide } from './shared/side.ts';
 
 const h = React.createElement;
 
@@ -36,6 +37,7 @@ function parseHash(rawHash) {
   const head = (slashIndex === -1 ? cleaned : cleaned.slice(0, slashIndex)).toLowerCase();
   const tail = slashIndex === -1 ? undefined : decodeURIComponent(cleaned.slice(slashIndex + 1));
 
+  if (head === 'research') return { route: 'gallery', param: tail || undefined };
   if (head in ROUTES) {
     return { route: head, param: tail || undefined };
   }
@@ -59,6 +61,7 @@ function renderRoute({ route, param }) {
 }
 
 function App() {
+  const side = useSide();
   const [locationState, setLocationState] = useState(() => parseHash(window.location.hash));
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const contentRef = useRef(null);
@@ -76,8 +79,11 @@ function App() {
   }, []);
 
   useEffect(() => {
+    syncDocumentSide(side);
     const meta = ROUTES[locationState.route] || ROUTES.home;
-    document.title = meta.title;
+    document.title = side === 'ar'
+      ? ({ home: 'الرئيسية — TypoLab', learn: 'تعلّم — الخط العربي', gallery: 'أبحاث — الخط العربي', studio: 'الاستوديو — الخط العربي', profile: 'ملفي — الخط العربي' }[locationState.route])
+      : meta.title;
 
     if (isFirstRender.current) {
       isFirstRender.current = false;
@@ -89,7 +95,7 @@ function App() {
       mainEl.focus({ preventScroll: true });
     }
     window.scrollTo(0, 0);
-  }, [locationState.route, locationState.param]);
+  }, [locationState.route, locationState.param, side]);
 
   useEffect(() => {
     const onUpgradeRequest = () => {
@@ -132,11 +138,12 @@ function App() {
   };
 
   const creditedFonts = fonts.filter((entry) => !entry.id.startsWith('local-') && entry.url);
+  const navItems = NAV_ITEMS.map((item) => ({ ...item, label: side === 'ar' ? ({ home: 'الرئيسية', learn: 'تعلّم', gallery: 'أبحاث', studio: 'الاستوديو', profile: 'ملفي' }[item.key]) : item.label }));
 
   return h(
     React.Fragment,
     null,
-    h('a', { className: 'skip-link', href: '#content', onClick(event) { event.preventDefault(); contentRef.current?.focus(); } }, 'Skip to content'),
+    h('a', { className: 'skip-link', href: '#content', onClick(event) { event.preventDefault(); contentRef.current?.focus(); } }, side === 'ar' ? 'انتقل إلى المحتوى' : 'Skip to content'),
     h(
       'header',
       { className: 'site-header' },
@@ -152,7 +159,7 @@ function App() {
         h(
           'nav',
           { id: 'nav', 'aria-label': 'Primary' },
-          NAV_ITEMS.map((item) =>
+          navItems.map((item) =>
             h(
               'a',
               {
@@ -167,6 +174,10 @@ function App() {
         h(
           'div',
           { className: 'header-actions' },
+          h('div', { className: 'side-switch', role: 'group', 'aria-label': 'Language' },
+            h('button', { type: 'button', 'aria-pressed': side === 'en', onClick: () => setSide('en') }, 'English'),
+            h('span', { 'aria-hidden': 'true' }, '|'),
+            h('button', { type: 'button', 'aria-pressed': side === 'ar', onClick: () => setSide('ar') }, 'العربية')),
           h(
             'button',
             {
@@ -176,7 +187,7 @@ function App() {
               onClick: () => requestUpgrade(),
             },
             h('span', { className: 'launch-badge-dot', 'aria-hidden': 'true' }),
-            h('span', null, 'Free launch version')
+            h('span', null, side === 'ar' ? 'إصدار مجاني' : 'Free launch version')
           )
         )
       )
@@ -195,11 +206,11 @@ function App() {
         h(
           'div',
           { className: 'footer-top' },
-          h('p', { className: 'kicker' }, 'Typeface Credits & Open Licenses'),
+          h('p', { className: 'kicker' }, side === 'ar' ? 'مصادر الخطوط والتراخيص المفتوحة' : 'Typeface Credits & Open Licenses'),
           h(
             'p',
             { className: 'footer-note' },
-            'TypoLab v1 is free and open for learning, inspection, and studio practice. Specimen typefaces are loaded from Google Fonts under open licenses.'
+            side === 'ar' ? 'TypoLab متاح مجانًا للتعلّم والاستكشاف والتجربة في الاستوديو. تُحمّل الخطوط التجريبية من Google Fonts بتراخيص مفتوحة.' : 'TypoLab v1 is free and open for learning, inspection, and studio practice. Specimen typefaces are loaded from Google Fonts under open licenses.'
           )
         ),
         h(
@@ -254,8 +265,8 @@ function App() {
           h(
             'div',
             null,
-            h('p', { className: 'kicker' }, 'Launch edition · v1'),
-            h('h2', { id: 'upgrade-title' }, 'Everything is free right now')
+        h('p', { className: 'kicker' }, side === 'ar' ? 'إصدار الإطلاق · ١' : 'Launch edition · v1'),
+            h('h2', { id: 'upgrade-title' }, side === 'ar' ? 'كل الميزات متاحة مجانًا الآن' : 'Everything is free right now')
           ),
           h(
             'button',
@@ -265,7 +276,7 @@ function App() {
               onClick: closeUpgradeDialog,
               'aria-label': 'Close dialog',
             },
-            'Close'
+            side === 'ar' ? 'إغلاق' : 'Close'
           )
         ),
         h(
@@ -274,15 +285,15 @@ function App() {
           h(
             'p',
             null,
-            'Every lesson, gallery specimen, local font upload, and SVG/PNG export is unlocked during this public v1 launch. Your progress and boards stay in your browser.'
+            side === 'ar' ? 'جميع الدروس ونماذج الأبحاث ورفع الخطوط والتصدير بصيغتي SVG وPNG متاحة في إصدار الإطلاق. يبقى تقدمك وأعمالك في هذا المتصفح.' : 'Every lesson, gallery specimen, local font upload, and SVG/PNG export is unlocked during this public v1 launch. Your progress and boards stay in your browser.'
           ),
-          h('p', null, 'Potential future subscription additions may include:'),
+          h('p', null, side === 'ar' ? 'قد تشمل الإضافات المستقبلية:' : 'Potential future subscription additions may include:'),
           h(
             'ul',
             { className: 'upgrade-list' },
-            h('li', null, 'Cross-device cloud sync for lesson progress and saved boards'),
-            h('li', null, 'Shared team specimen libraries and critique workspaces'),
-            h('li', null, 'Extended foundry specimen packs and print-ready templates')
+            h('li', null, side === 'ar' ? 'مزامنة التقدم والأعمال بين الأجهزة' : 'Cross-device cloud sync for lesson progress and saved boards'),
+            h('li', null, side === 'ar' ? 'مكتبات نماذج ومساحات مراجعة مشتركة' : 'Shared team specimen libraries and critique workspaces'),
+            h('li', null, side === 'ar' ? 'حزم نماذج إضافية وقوالب جاهزة للطباعة' : 'Extended foundry specimen packs and print-ready templates')
           ),
           h(
             'div',
@@ -290,7 +301,7 @@ function App() {
             h(
               'button',
               { type: 'button', className: 'btn', onClick: closeUpgradeDialog },
-              'Continue free'
+              side === 'ar' ? 'تابع مجانًا' : 'Continue free'
             )
           )
         )

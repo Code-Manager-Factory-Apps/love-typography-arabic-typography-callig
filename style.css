@@ -30,6 +30,15 @@ body {
   padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
 }
 
+html[dir="rtl"], html[dir="rtl"] body, html[dir="rtl"] button, html[dir="rtl"] input,
+html[dir="rtl"] select, html[dir="rtl"] textarea {
+  font-family: "Helvetica Neue", Helvetica, Arial, "Noto Naskh Arabic", "Noto Sans Arabic", sans-serif;
+}
+
+.side-switch { display: inline-flex; align-items: center; gap: 5px; margin-inline-end: 10px; white-space: nowrap; }
+.side-switch button { min-height: 36px; border: 0; padding: 0 3px; color: inherit; background: transparent; font: inherit; font-size: 11px; cursor: pointer; }
+.side-switch button[aria-pressed="true"] { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 4px; }
+
 a {
   color: inherit;
 }

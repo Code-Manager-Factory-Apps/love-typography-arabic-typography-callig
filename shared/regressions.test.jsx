@@ -3,9 +3,13 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import Learn from '../features/learn/Learn.jsx';
 import { lessons } from '../features/learn/lessons.ts';
+import { ARABIC_LESSONS } from '../features/learn/arabicLessons.ts';
+import { ARABIC_SPECIMENS } from '../features/gallery/arabicData.ts';
+import { SPECIMENS } from '../features/gallery/data.ts';
+import { ARABIC_CALLIGRAPHY_PRESETS } from '../features/studio/presets.ts';
 import Profile from '../features/profile/Profile.jsx';
 import Studio from '../features/studio/Studio.jsx';
-import { paint } from '../features/studio/render.ts';
+import { hasArabic, paint } from '../features/studio/render.ts';
 import { loadFont } from './fonts';
 import * as entitlements from './entitlements';
 import { chooseLevel } from './levels';
@@ -18,6 +22,16 @@ const design = { text: 'Type', font: 'Inter', size: 40, weight: 700, tracking: 0
 let root, ctx;
 const find = (selector) => document.querySelector(selector);
 const render = (view) => act(async () => { root.render(view); });
+
+it('keeps the bilingual content and shaping contract complete', () => {
+  expect(ARABIC_LESSONS).toHaveLength(10);
+  expect(ARABIC_SPECIMENS.length).toBeGreaterThanOrEqual(24);
+  expect(SPECIMENS).toHaveLength(60);
+  expect(ARABIC_CALLIGRAPHY_PRESETS).toHaveLength(6);
+  expect(ARABIC_CALLIGRAPHY_PRESETS.some(({ design }) => design.direction === 'mirror' && design.rtl)).toBe(true);
+  expect(hasArabic('لَا')).toBe(true);
+  expect(lessons).toHaveLength(9);
+});
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);

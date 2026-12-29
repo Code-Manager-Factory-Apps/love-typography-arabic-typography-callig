@@ -67,3 +67,7 @@
   #home .home-level-switch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   #home .home-level-switch button { padding: 0 4px; font-size: 11px; }
 }
+
+html[dir="rtl"] #home { text-align: right; }
+html[dir="rtl"] #home .home-print + .home-print { border-left: 0; border-right: 1px solid var(--rule); }
+@media (max-width: 700px) { html[dir="rtl"] #home .home-print + .home-print { border-right: 0; } }
