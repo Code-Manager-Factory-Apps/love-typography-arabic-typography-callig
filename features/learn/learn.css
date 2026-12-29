@@ -62,6 +62,47 @@
 #learn .learn-error { color: #9c2c14; font-size: 13px; line-height: 1.45; }
 #learn .text-button { padding: 4px; border: 0; color: inherit; background: transparent; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 
+#learn.learn-ar { font-family: var(--arabic-font, "Noto Naskh Arabic", "Amiri", serif); }
+#learn.learn-ar .learn-masthead { max-width: 900px; }
+#learn.learn-ar .learn-masthead h1 { letter-spacing: -.045em; line-height: 1.15; }
+#learn.learn-ar .kicker { letter-spacing: 0; }
+#learn.learn-ar .learn-intro, #learn.learn-ar .lesson-body { line-height: 1.85; }
+#learn.learn-ar .learn-levelbar { direction: rtl; }
+#learn.learn-ar .learn-row { grid-template-columns: 58px minmax(0, 1fr) 32px; }
+#learn.learn-ar .learn-row:hover, #learn.learn-ar .learn-row:focus-visible { padding-right: 8px; padding-left: 0; }
+#learn.learn-ar .learn-arrow { justify-self: start; }
+#learn.learn-ar .learn-number { font-family: inherit; }
+#learn.learn-ar .lesson-head h1 { line-height: 1.2; letter-spacing: -.04em; }
+#learn.learn-ar .lesson-back { margin-bottom: 36px; }
+#learn.learn-ar .lesson-subtitle-ar { margin: 18px 0 0; color: #67665f; font-size: clamp(17px, 2vw, 22px); }
+#learn.learn-ar .lesson-work { margin-top: 40px; }
+#learn.learn-ar .lesson-card h2 { line-height: 1.45; letter-spacing: -.02em; }
+#learn.learn-ar .drill-option, #learn.learn-ar .quiz-option { text-align: right; }
+#learn.learn-ar .ar-drill-options { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+#learn.learn-ar .ar-drill-sample { direction: rtl; font-size: clamp(28px, 5vw, 46px); line-height: 1.6; }
+#learn.learn-ar .drill-label { direction: rtl; }
+#learn.learn-ar .quiz-option { grid-template-columns: 28px minmax(0, 1fr) 16px; }
+#learn.learn-ar .quiz-index { text-align: center; }
+#learn.learn-ar .lesson-card .btn, #learn.learn-ar .lesson-try-ar { background: var(--learn-ink); color: var(--learn-paper); }
+#learn.learn-ar .lesson-try-ar { display: inline-flex; min-height: 46px; align-items: center; justify-content: center; margin-top: 24px; padding: 11px 20px; border: 0; font: inherit; font-weight: 700; cursor: pointer; }
+#learn.learn-ar .arabic-diagram { margin: clamp(34px, 5vw, 58px) 0 0; padding: clamp(18px, 4vw, 36px); border: 1px solid var(--learn-rule); background: rgba(255,255,255,.25); }
+#learn.learn-ar .arabic-diagram-items { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; align-items: stretch; }
+#learn.learn-ar .arabic-diagram-item { display: flex; min-height: 145px; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 12px; border: 1px solid var(--learn-rule); text-align: center; }
+#learn.learn-ar .diagram-sample { color: var(--learn-ink); font-size: clamp(29px, 5vw, 49px); line-height: 1.55; }
+#learn.learn-ar .arabic-diagram-item strong { font-size: 15px; }
+#learn.learn-ar .arabic-diagram-item small { color: #6d6c65; font-size: 12px; }
+#learn.learn-ar .arabic-diagram figcaption { margin-top: 16px; color: #67665f; font-size: 13px; line-height: 1.7; }
+#learn.learn-ar .diagram-geometric-tower .arabic-diagram-items { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 650px; margin: auto; }
+#learn.learn-ar .diagram-geometric-tower .arabic-diagram-item:nth-child(2) { transform: translateY(14px); }
+#learn.learn-ar .diagram-sweeping-arc .arabic-diagram-item { border-radius: 48% 48% 4px 4px; }
+#learn.learn-ar .diagram-diagonal-cascade .arabic-diagram-item:nth-child(even) { transform: translateY(12px); }
+#learn.learn-ar .arabic-references { max-width: 930px; margin: 58px auto 0; padding-top: 24px; border-top: 1px solid var(--learn-rule); }
+#learn.learn-ar .arabic-references h2 { margin: 0 0 16px; font-size: 22px; }
+#learn.learn-ar .arabic-references ul { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+#learn.learn-ar .arabic-references li { display: grid; gap: 4px; }
+#learn.learn-ar .arabic-references a { color: inherit; text-underline-offset: 3px; }
+#learn.learn-ar .arabic-references li span { color: #6d6c65; font-size: 12px; }
+
 @media (max-width: 620px) {
   #learn.learn-view { padding-top: 26px; padding-bottom: 64px; }
   #learn .learn-masthead { padding-bottom: 34px; }
@@ -74,6 +115,12 @@
   #learn .drill-option { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; }
   #learn .drill-sample { min-height: 92px; justify-content: flex-start; }
   #learn .drill-label { min-width: 106px; max-width: 145px; border-top: 0; border-left: 1px solid var(--learn-rule); }
+  #learn.learn-ar .learn-row { grid-template-columns: 34px minmax(0, 1fr) 20px; }
+  #learn.learn-ar .learn-levelbar { align-items: flex-start; }
+  #learn.learn-ar .arabic-diagram-items, #learn.learn-ar .diagram-geometric-tower .arabic-diagram-items { grid-template-columns: 1fr; }
+  #learn.learn-ar .diagram-geometric-tower .arabic-diagram-item:nth-child(2), #learn.learn-ar .diagram-diagonal-cascade .arabic-diagram-item:nth-child(even) { transform: none; }
+  #learn.learn-ar .ar-drill-options { grid-template-columns: 1fr; }
+  #learn.learn-ar .ar-drill-sample { min-height: 92px; justify-content: center; }
 }
 
 @media (prefers-reduced-motion: reduce) {
