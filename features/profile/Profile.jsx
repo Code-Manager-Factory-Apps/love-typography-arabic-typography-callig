@@ -3,6 +3,8 @@ import React, { useRef, useState } from 'react';
 import { LEVELS, isComplete, exportJSON, importJSON, removeBoard, reset, streak, useProgress } from '../../shared/storage.ts';
 import { lessons } from '../learn/lessons.ts';
 import './profile.css';
+import { useSide } from '../../shared/side.ts';
+import { ARABIC_LESSONS } from '../learn/arabicLessons.ts';
 
 function BoardSample({ design }) {
   const family = useFontFamily(design.font, design.weight);
@@ -10,11 +12,14 @@ function BoardSample({ design }) {
 }
 
 export default function Profile() {
+  const side = useSide();
+  const ar = side === 'ar';
   const progress = useProgress();
   const inputRef = useRef(null);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
-  const completed = Object.values(progress.results).filter(isComplete).length;
+  const track = ar ? ARABIC_LESSONS : lessons;
+  const completed = track.filter((lesson) => isComplete(progress.results[lesson.id])).length;
 
   async function handleImport(event) {
     const file = event.target.files?.[0];
@@ -55,16 +60,16 @@ export default function Profile() {
   return (
     <section id="profile" aria-labelledby="profile-title">
       <header className="profile-header">
-        <div><p className="kicker">Personal archive / No. 002</p><h1 id="profile-title">Your work,<br />in type.</h1></div>
-        <div className="profile-summary"><span className="profile-summary-item"><b>{String(completed).padStart(2, '0')}</b><span>of 09 lessons<br />completed</span></span><span className="profile-summary-item"><b>{String(streak(progress)).padStart(2, '0')}</b><span>day<br />streak</span></span></div>
+        <div><p className="kicker">{ar ? 'أرشيفك الشخصي / ٠٠٢' : 'Personal archive / No. 002'}</p><h1 id="profile-title">{ar ? <>مسيرتك<br />في الخط.</> : <>Your work,<br />in type.</>}</h1></div>
+        <div className="profile-summary"><span className="profile-summary-item"><b>{String(completed).padStart(2, '0')}</b><span>{ar ? `من ${track.length} درسًا<br />مكتمل` : `of ${track.length} lessons<br />completed`}</span></span><span className="profile-summary-item"><b>{String(streak(progress)).padStart(2, '0')}</b><span>{ar ? 'يوم<br />متتابع' : 'day<br />streak'}</span></span></div>
       </header>
 
       <div className="profile-levels">
-        {LEVELS.map((level, index) => {
-          const group = lessons.filter((lesson) => lesson.level === level);
+        {(ar ? ['مسار الخط العربي'] : LEVELS).map((level, index) => {
+          const group = ar ? track : lessons.filter((lesson) => lesson.level === level);
           const levelDone = group.filter((lesson) => isComplete(progress.results[lesson.id])).length;
           return <section className="profile-level" key={level} aria-labelledby={`profile-level-${index}`}>
-            <header><div><p className="kicker">Level {String(index + 1).padStart(2, '0')}</p><h2 id={`profile-level-${index}`}>{level}</h2></div><span className="profile-level-count">{levelDone} / {group.length} complete</span></header>
+            <header><div><p className="kicker">{ar ? 'مسار تعلّم' : `Level ${String(index + 1).padStart(2, '0')}`}</p><h2 id={`profile-level-${index}`}>{level}</h2></div><span className="profile-level-count">{levelDone} / {group.length} {ar ? 'مكتمل' : 'complete'}</span></header>
             <div className="profile-lessons">
               {group.map((lesson) => {
                 const result = progress.results[lesson.id];

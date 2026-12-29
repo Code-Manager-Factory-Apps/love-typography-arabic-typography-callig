@@ -71,3 +71,7 @@
   #profile .profile-summary-item b { font-size: 34px; }
   #profile .profile-backup-actions { flex-direction: column; }
 }
+
+html[dir="rtl"] #profile { text-align: right; }
+html[dir="rtl"] #profile .profile-scores, html[dir="rtl"] #profile .profile-not-started { padding-left: 0; padding-right: 30px; }
+html[dir="rtl"] #profile .profile-level-count { text-align: left; }
