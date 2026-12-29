@@ -31,7 +31,7 @@ export type ArabicLesson = {
 const baseRefs = {
   calligraphy: {
     title: 'الخط العربي: تاريخه وفنونه',
-    authorOrSource: 'ويكيبيديا، موسوعة الخط العربي',
+    authorOrSource: 'ويكيبيديا الإنجليزية (Wikipedia) — مقالة الخط العربي',
     url: 'https://en.wikipedia.org/wiki/Arabic_calligraphy',
   },
   script: {
@@ -98,7 +98,7 @@ export const ARABIC_LESSONS: readonly ArabicLesson[] = [
   },
   {
     id: 'ar-naskh', number: '٠٣', title: 'خط النسخ', subtitle: 'وضوح الحرف واتساق السطر', level: 'Beginner', fontId: 'Amiri', weight: 500,
-    body: 'سُمّي النسخ لارتباطه بنسخ الكتب، وصار من أشهر أقلام المصاحف والكتب. تقوم جماليته على تناسب أجزاء الحرف، وثبات مقروء فوق السطر، وعناية دقيقة بالنقط والحركات. تقاس النسبة في التعليم التقليدي بوحدات مستمدة من عرض النقطة، لكن تطبيقها يختلف باختلاف القلم والحرف والمدرسة. لا يعني انتظام النسخ جمودًا؛ فالإيقاع بين الحروف والكلمات يمنح الصفحة حيويتها.',
+    body: 'سُمّي النسخ لارتباطه بنسخ الكتب، وصار من أشهر أقلام المصاحف والكتب. تقوم جماليته على تناسب أجزاء الحرف، وثبات مقروء فوق السطر، وعناية دقيقة بالنقط والحركات. ومن أشهر نماذجه المخطوطة مصحف ابن البوّاب المؤرخ سنة ٣٩١هـ (المحفوظ في مكتبة تشستر بيتي بدبلن)، ومصاحف ياقوت المستعصمي في القرن السابع الهجري، ومصحف الشيخ حمد الله الأماسي رائد المدرسة العثمانية في النسخ، ثم مطبوعات مطبعة بولاق الأميرية التي استُلهم منها خط «أميري» الرقمي. تقاس النسبة في التعليم التقليدي بوحدات مستمدة من عرض النقطة، لكن تطبيقها يختلف باختلاف القلم والحرف والمدرسة. لا يعني انتظام النسخ جمودًا؛ فالإيقاع بين الحروف والكلمات يمنح الصفحة حيويتها.',
     diagram: { kind: 'baseline-ratio', caption: 'راقب استقرار الحروف وتوازن المسافات على السطر', items: [
       { label: 'السطر', sample: 'نقرأُ في كتابٍ', fontId: 'Amiri', note: 'مرساة القراءة' }, { label: 'النسبة', sample: 'ن س خ', fontId: 'Amiri', note: 'علاقة أجزاء الحرف' },
       { label: 'الضبط', sample: 'نَسْخٌ', fontId: 'Amiri', note: 'نقط وحركات' },
@@ -106,7 +106,7 @@ export const ARABIC_LESSONS: readonly ArabicLesson[] = [
     tryPreset: preset('Amiri', 'خط النسخ', 'straight', 'نسخ وخط أساس', { weight: 500, guides: true }),
     drill: drill('أي عينة تخدم قراءة نص طويل؟', 'كتاب واضح', 'الوضوح وتماسك السطر من أهم ما يجعل النسخ مناسبًا للنصوص الممتدة.', 'Amiri', 'تكوين متشابك'),
     quiz: { prompt: 'ما العنصر الذي يضبط علاقة أجزاء الحرف في درس النسخ؟', options: ['النسبة', 'لون الورق', 'اتجاه الصفحة'], answer: 0, why: 'النسبة تقيس علاقات أجزاء الحرف، وفي التعليم التقليدي تستعمل النقطة وحدةً مرجعية.' },
-    references: [baseRefs.rules, { title: 'Amiri', authorOrSource: 'Google Fonts، عائلة خط أميري', url: 'https://fonts.google.com/specimen/Amiri' }],
+    references: [baseRefs.rules, { title: 'ابن البوّاب ومصحف تشستر بيتي', authorOrSource: 'ويكيبيديا الإنجليزية (Wikipedia) — سيرة ابن البوّاب', url: 'https://en.wikipedia.org/wiki/Ibn_al-Bawwab' }, { title: 'Amiri', authorOrSource: 'Google Fonts، عائلة خط أميري', url: 'https://fonts.google.com/specimen/Amiri' }],
   },
   {
     id: 'ar-kufi', number: '٠٤', title: 'خط الكوفي', subtitle: 'هندسة الحرف في الصفحة والعمارة', level: 'Intermediate', fontId: 'Reem Kufi', weight: 500,

@@ -14,9 +14,70 @@ const ACCENT = '#ff5325';
 const RULE = '#c9c8c0';
 
 const ARABIC_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+const ARABIC_LETTER_RE = /[\u0621-\u064A\u066E-\u066F\u0671-\u06D3]/;
+const COMBINING_MARK_RE = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0300-\u036F\uFE00-\uFE0F]/;
+const ARABIC_ALEF_RE = /^[\u0622\u0623\u0625\u0627\u0671]/;
+const ARABIC_RIGHT_JOIN_ONLY = new Set(['ا', 'أ', 'إ', 'آ', 'ٱ', 'د', 'ذ', 'ر', 'ز', 'و', 'ؤ', 'ة']);
+const ARABIC_NON_JOINING = new Set(['ء']);
 
 export function hasArabic(text: string): boolean {
   return ARABIC_RE.test(text);
+}
+
+function baseCharsOf(cluster: string): string[] {
+  return Array.from(cluster).filter((ch) => !COMBINING_MARK_RE.test(ch));
+}
+
+function canJoinRight(cluster: string): boolean {
+  const bases = baseCharsOf(cluster);
+  const first = bases[0];
+  if (!first) return false;
+  if (first === '\u0640') return true;
+  return ARABIC_LETTER_RE.test(first) && !ARABIC_NON_JOINING.has(first);
+}
+
+function canJoinLeft(cluster: string): boolean {
+  const bases = baseCharsOf(cluster);
+  const last = bases[bases.length - 1];
+  if (!last) return false;
+  if (last === '\u0640') return true;
+  return ARABIC_LETTER_RE.test(last) && !ARABIC_NON_JOINING.has(last) && !ARABIC_RIGHT_JOIN_ONLY.has(last);
+}
+
+export function segmentFreeClusters(word: string): string[] {
+  const codePoints = Array.from(word);
+  const rawClusters: string[] = [];
+
+  for (const ch of codePoints) {
+    if (COMBINING_MARK_RE.test(ch) && rawClusters.length > 0) {
+      rawClusters[rawClusters.length - 1] += ch;
+    } else {
+      rawClusters.push(ch);
+    }
+  }
+
+  // Keep Lam-Alef ligatures (لا، لأ، لإ، لآ with any diacritics) as a single draggable unit.
+  const merged: string[] = [];
+  for (let i = 0; i < rawClusters.length; i += 1) {
+    const cur = rawClusters[i];
+    const next = rawClusters[i + 1];
+    if (cur[0] === '\u0644' && next && ARABIC_ALEF_RE.test(next)) {
+      merged.push(cur + next);
+      i += 1;
+    } else {
+      merged.push(cur);
+    }
+  }
+
+  if (!hasArabic(word)) {
+    return merged;
+  }
+
+  return merged.map((cluster, i) => {
+    const joinPrev = i > 0 && canJoinLeft(merged[i - 1]) && canJoinRight(cluster);
+    const joinNext = i < merged.length - 1 && canJoinLeft(cluster) && canJoinRight(merged[i + 1]);
+    return `${joinPrev ? '\u200D' : ''}${cluster}${joinNext ? '\u200D' : ''}`;
+  });
 }
 
 type MeasuredLine = {
@@ -279,18 +340,27 @@ function computeComposedItems(
   const angleRad = (angleDeg * Math.PI) / 180;
 
   if (mode === 'straight' || mode === 'mirror') {
+    const isMirror = mode === 'mirror' || Boolean(d.mirror);
     return layout.lines
       .filter((line) => line.text.length > 0)
-      .map((line, idx) => ({
-        key: `line-${idx}`,
-        text: line.text,
-        x: line.x + blockOffset.x,
-        y: line.y + blockOffset.y,
-        width: line.width,
-        rotation: 0,
-        anchor: 'left' as const,
-        isArabic: hasArabic(line.text) || rtl,
-      }));
+      .map((line, idx) => {
+        let baseX = line.x;
+        if (isMirror && d.align === 'center' && line.width <= CONTENT_WIDTH / 2 - 14) {
+          baseX = rtl
+            ? SHEET_WIDTH / 2 + 14
+            : SHEET_WIDTH / 2 - 14 - line.width;
+        }
+        return {
+          key: `line-${idx}`,
+          text: line.text,
+          x: baseX + blockOffset.x,
+          y: line.y + blockOffset.y,
+          width: line.width,
+          rotation: 0,
+          anchor: 'left' as const,
+          isArabic: hasArabic(line.text) || rtl,
+        };
+      });
   }
 
   if (mode === 'vertical') {
@@ -375,40 +445,87 @@ function computeComposedItems(
     return items;
   }
 
-  // mode === 'free'
+  // mode === 'free': per-letter draggable clusters (preserving Arabic joining, marks & lam-alef)
   const lines = transformed.split(/\r?\n/);
   const items: PositionedItem[] = [];
   const lineHeight = d.size * d.leading;
+  const perLetter = transformed.length <= 200;
   let globalIdx = 0;
+  let wordGlobalIdx = 0;
 
   for (let li = 0; li < lines.length; li += 1) {
     const words = lines[li].split(/\s+/).filter(Boolean);
     if (words.length === 0) continue;
-    const widths = words.map((w) => measureTrackedWidth(ctx, w, d.tracking, d.size));
-    const gap = d.size * 0.32;
-    const rowWidth = widths.reduce((sum, w) => sum + w, 0) + Math.max(0, words.length - 1) * gap;
-    let cursor = rtl ? (SHEET_WIDTH + rowWidth) / 2 : (SHEET_WIDTH - rowWidth) / 2;
+    const wordGap = d.size * 0.32;
     const baseY = INSET + layout.ascent + 40 + li * (lineHeight * 1.1);
 
-    for (let wi = 0; wi < words.length; wi += 1) {
-      const word = words[wi];
-      const w = widths[wi];
-      const key = `word-${globalIdx}`;
-      const offset = offsets[key] ?? { x: 0, y: 0 };
-      const centerX = rtl ? cursor - w / 2 : cursor + w / 2;
-      const staggerY = ((globalIdx % 2 === 0) ? -8 : 10);
-      items.push({
-        key,
-        text: word,
-        x: centerX + offset.x,
-        y: baseY + staggerY + offset.y,
-        width: w,
-        rotation: angleRad,
-        anchor: 'center',
-        isArabic: hasArabic(word) || rtl,
-      });
-      cursor = rtl ? cursor - w - gap : cursor + w + gap;
-      globalIdx += 1;
+    if (!perLetter) {
+      const widths = words.map((w) => measureTrackedWidth(ctx, w, d.tracking, d.size));
+      const rowWidth = widths.reduce((sum, w) => sum + w, 0) + Math.max(0, words.length - 1) * wordGap;
+      let cursor = rtl ? (SHEET_WIDTH + rowWidth) / 2 : (SHEET_WIDTH - rowWidth) / 2;
+
+      for (let wi = 0; wi < words.length; wi += 1) {
+        const word = words[wi];
+        const w = widths[wi];
+        const key = `word-${globalIdx}`;
+        const offset = offsets[key] ?? { x: 0, y: 0 };
+        const centerX = rtl ? cursor - w / 2 : cursor + w / 2;
+        const staggerY = wordGlobalIdx % 2 === 0 ? -6 : 6;
+        items.push({
+          key,
+          text: word,
+          x: centerX + offset.x,
+          y: baseY + staggerY + offset.y,
+          width: w,
+          rotation: angleRad,
+          anchor: 'center',
+          isArabic: hasArabic(word) || rtl,
+        });
+        cursor = rtl ? cursor - w - wordGap : cursor + w + wordGap;
+        globalIdx += 1;
+        wordGlobalIdx += 1;
+      }
+      continue;
+    }
+
+    const wordClusters = words.map((word) => {
+      const clusters = segmentFreeClusters(word);
+      const clusterWidths = clusters.map((c) => Math.max(4, measureTrackedWidth(ctx, c, 0, d.size)));
+      const width = clusterWidths.reduce((sum, cw) => sum + cw, 0);
+      return { word, clusters, clusterWidths, width };
+    });
+
+    const rowWidth = wordClusters.reduce((sum, wc) => sum + wc.width, 0)
+      + Math.max(0, wordClusters.length - 1) * wordGap;
+    let cursor = rtl ? (SHEET_WIDTH + rowWidth) / 2 : (SHEET_WIDTH - rowWidth) / 2;
+
+    for (let wi = 0; wi < wordClusters.length; wi += 1) {
+      const wc = wordClusters[wi];
+      const staggerY = wordGlobalIdx % 2 === 0 ? -6 : 6;
+      const wordIsArabic = hasArabic(wc.word) || rtl;
+
+      for (let ci = 0; ci < wc.clusters.length; ci += 1) {
+        const cluster = wc.clusters[ci];
+        const cw = wc.clusterWidths[ci];
+        const key = `char-${globalIdx}`;
+        const offset = offsets[key] ?? { x: 0, y: 0 };
+        const centerX = rtl ? cursor - cw / 2 : cursor + cw / 2;
+        items.push({
+          key,
+          text: cluster,
+          x: centerX + offset.x,
+          y: baseY + staggerY + offset.y,
+          width: cw,
+          rotation: angleRad,
+          anchor: 'center',
+          isArabic: wordIsArabic,
+        });
+        cursor = rtl ? cursor - cw : cursor + cw;
+        globalIdx += 1;
+      }
+
+      cursor = rtl ? cursor - wordGap : cursor + wordGap;
+      wordGlobalIdx += 1;
     }
   }
 
@@ -547,18 +664,22 @@ function drawTextItems(
   ctx.textAlign = 'left';
   ctx.fillStyle = INK;
 
-  if (mode === 'straight' && angleDeg !== 0 && ctx.translate && ctx.rotate) {
-    ctx.save();
-    ctx.translate(SHEET_WIDTH / 2, SHEET_HEIGHT / 2);
-    ctx.rotate((angleDeg * Math.PI) / 180);
-    ctx.translate(-SHEET_WIDTH / 2, -SHEET_HEIGHT / 2);
-    drawItemList(ctx, d, items);
-    ctx.restore();
-  } else if (isStraightDefault) {
-    drawItemList(ctx, d, items);
-  } else {
-    drawItemList(ctx, d, items);
-  }
+  const renderPass = () => {
+    if (mode === 'straight' && angleDeg !== 0 && ctx.translate && ctx.rotate) {
+      ctx.save();
+      ctx.translate(SHEET_WIDTH / 2, SHEET_HEIGHT / 2);
+      ctx.rotate((angleDeg * Math.PI) / 180);
+      ctx.translate(-SHEET_WIDTH / 2, -SHEET_HEIGHT / 2);
+      drawItemList(ctx, d, items);
+      ctx.restore();
+    } else if (isStraightDefault) {
+      drawItemList(ctx, d, items);
+    } else {
+      drawItemList(ctx, d, items);
+    }
+  };
+
+  renderPass();
 
   // Visual-only horizontal mirror reflection when mirror mode or mirror flag is active.
   if ((mode === 'mirror' || d.mirror) && ctx.translate && ctx.scale) {
@@ -566,7 +687,7 @@ function drawTextItems(
     ctx.globalAlpha = 0.72;
     ctx.translate(SHEET_WIDTH, 0);
     ctx.scale(-1, 1);
-    drawItemList(ctx, d, items);
+    renderPass();
     ctx.restore();
   }
 
@@ -616,19 +737,29 @@ export function hitTestCanvas(d: Design, x: number, y: number): string | null {
   const items = computeComposedItems(ctx, d, layout);
   const mode = getDirectionMode(d);
 
+  const padX = mode === 'free' ? 6 : 16;
+  const padY = 12;
+  let bestKey: string | null = null;
+  let bestDist = Infinity;
+
   for (let i = items.length - 1; i >= 0; i -= 1) {
     const item = items[i];
-    const padX = 16;
-    const padY = 12;
     const minX = item.anchor === 'center' ? item.x - item.width / 2 - padX : item.x - padX;
     const maxX = item.anchor === 'center' ? item.x + item.width / 2 + padX : item.x + item.width + padX;
     const minY = item.y - layout.ascent - padY;
     const maxY = item.y + layout.descent + padY;
     if (x >= minX && x <= maxX && y >= minY && y <= maxY) {
-      return mode === 'free' ? item.key : 'block';
+      if (mode !== 'free') return 'block';
+      const centerX = item.anchor === 'center' ? item.x : item.x + item.width / 2;
+      const centerY = item.y - layout.ascent * 0.4;
+      const dist = Math.hypot(x - centerX, y - centerY);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestKey = item.key;
+      }
     }
   }
-  return null;
+  return bestKey;
 }
 
 function triggerBlobDownload(blob: Blob, filename: string): void {
@@ -665,7 +796,7 @@ function appendSvgItems(
 
     if (item.isArabic) {
       textEl.setAttribute('direction', 'rtl');
-      textEl.setAttribute('unicode-bidi', 'plaintext');
+      textEl.setAttribute('unicode-bidi', 'embed');
       if (item.anchor === 'center') {
         textEl.setAttribute('text-anchor', 'middle');
       } else {
@@ -728,20 +859,24 @@ function buildSvgDocument(
   const mode = getDirectionMode(d);
   const angleDeg = d.angle ?? 0;
 
-  if (mode === 'straight' && angleDeg !== 0) {
-    const rotGroup = doc.createElementNS(svgNs, 'g');
-    rotGroup.setAttribute('transform', `rotate(${angleDeg} ${SHEET_WIDTH / 2} ${SHEET_HEIGHT / 2})`);
-    appendSvgItems(doc, svgNs, rotGroup, d, items);
-    group.appendChild(rotGroup);
-  } else {
-    appendSvgItems(doc, svgNs, group, d, items);
-  }
+  const appendPass = (target: Element) => {
+    if (mode === 'straight' && angleDeg !== 0) {
+      const rotGroup = doc.createElementNS(svgNs, 'g');
+      rotGroup.setAttribute('transform', `rotate(${angleDeg} ${SHEET_WIDTH / 2} ${SHEET_HEIGHT / 2})`);
+      appendSvgItems(doc, svgNs, rotGroup, d, items);
+      target.appendChild(rotGroup);
+    } else {
+      appendSvgItems(doc, svgNs, target, d, items);
+    }
+  };
+
+  appendPass(group);
 
   if (mode === 'mirror' || d.mirror) {
     const mirrorGroup = doc.createElementNS(svgNs, 'g');
     mirrorGroup.setAttribute('opacity', '0.72');
     mirrorGroup.setAttribute('transform', `translate(${SHEET_WIDTH}, 0) scale(-1, 1)`);
-    appendSvgItems(doc, svgNs, mirrorGroup, d, items);
+    appendPass(mirrorGroup);
     group.appendChild(mirrorGroup);
   }
 

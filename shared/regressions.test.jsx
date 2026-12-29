@@ -9,7 +9,9 @@ import { SPECIMENS } from '../features/gallery/data.ts';
 import { ARABIC_CALLIGRAPHY_PRESETS } from '../features/studio/presets.ts';
 import Profile from '../features/profile/Profile.jsx';
 import Studio from '../features/studio/Studio.jsx';
-import { hasArabic, paint } from '../features/studio/render.ts';
+import { download, hasArabic, hitTestCanvas, paint, segmentFreeClusters } from '../features/studio/render.ts';
+import { parseHash } from '../main.js';
+import { setSide } from './side';
 import { loadFont } from './fonts';
 import * as entitlements from './entitlements';
 import { chooseLevel } from './levels';
@@ -31,6 +33,93 @@ it('keeps the bilingual content and shaping contract complete', () => {
   expect(ARABIC_CALLIGRAPHY_PRESETS.some(({ design }) => design.direction === 'mirror' && design.rtl)).toBe(true);
   expect(hasArabic('لَا')).toBe(true);
   expect(lessons).toHaveLength(9);
+  const naskh = ARABIC_LESSONS.find((item) => item.id === 'ar-naskh');
+  expect(naskh?.body).toContain('مصحف ابن البوّاب');
+  expect(naskh?.body).toContain('ياقوت المستعصمي');
+  expect(ARABIC_SPECIMENS.some((item) => item.creditName.includes('موسوعة الخط العربي'))).toBe(false);
+});
+
+it('handles malformed hash encoding without throwing', () => {
+  expect(parseHash('#learn/%')).toEqual({ route: 'learn', param: undefined });
+  expect(parseHash('#studio/%E0%A4%A')).toEqual({ route: 'studio', param: undefined });
+  expect(parseHash('#unknown/%')).toEqual({ route: 'home', param: undefined });
+  expect(parseHash('#learn/ar-naskh')).toEqual({ route: 'learn', param: 'ar-naskh' });
+});
+
+it('preserves unsaved Studio edits when switching language', async () => {
+  setSide('en');
+  const idA = saveBoard({ ...design, text: 'Saved board A' });
+  const idB = saveBoard({ ...design, text: 'Saved board B' });
+  await render(<Studio boardId={idA} />);
+  const input = find('#studio-text');
+  expect(input.value).toBe('Saved board A');
+
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+  act(() => {
+    setter.call(input, 'Unsaved draft edit');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(find('#studio-text').value).toBe('Unsaved draft edit');
+
+  await act(async () => { setSide('ar'); });
+  expect(find('#studio-text').value).toBe('Unsaved draft edit');
+
+  await act(async () => { setSide('en'); });
+  expect(find('#studio-text').value).toBe('Unsaved draft edit');
+
+  await render(<Studio boardId={idB} />);
+  expect(find('#studio-text').value).toBe('Saved board B');
+});
+
+it('supports per-letter Ruqaa placement, marks, lam-alef, and visual-only SVG reflection', async () => {
+  const clusters = segmentFreeClusters('بِلَا');
+  expect(clusters).toEqual(['بِ\u200D', '\u200Dلَا']);
+
+  const ruqaaClusters = segmentFreeClusters('خط');
+  expect(ruqaaClusters).toEqual(['خ\u200D', '\u200Dط']);
+
+  const freeDesign = {
+    ...design,
+    font: 'Cairo',
+    text: 'خط الرقعة',
+    size: 56,
+    direction: 'free',
+    rtl: true,
+  };
+  const keys = new Set();
+  for (let x = 250; x <= 550; x += 4) {
+    const hit = hitTestCanvas(freeDesign, x, 130);
+    if (hit) keys.add(hit);
+  }
+  expect(Array.from(keys).some((k) => k.startsWith('char-'))).toBe(true);
+  expect(keys.size).toBeGreaterThan(2);
+
+  let capturedSvg = '';
+  const origBlob = globalThis.Blob;
+  vi.stubGlobal('Blob', class MockBlob {
+    constructor(parts, opts) {
+      if (opts?.type?.includes('svg')) capturedSvg = parts.join('');
+    }
+  });
+  vi.stubGlobal('URL', { createObjectURL: () => 'blob:svg', revokeObjectURL: vi.fn() });
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  loadFont.mockResolvedValue({ family: 'typolab-amiri', dataUrl: 'data:font/woff2;base64,AA==' });
+
+  const mirrorDesign = {
+    ...design,
+    font: 'Amiri',
+    text: 'لَا غَالِبَ',
+    size: 54,
+    direction: 'mirror',
+    mirror: true,
+    rtl: true,
+  };
+  await download(mirrorDesign, 'svg');
+  vi.stubGlobal('Blob', origBlob);
+
+  expect(capturedSvg).toContain('direction="rtl"');
+  expect(capturedSvg).toContain('لَا غَالِبَ');
+  expect(capturedSvg).toContain('scale(-1, 1)');
 });
 
 beforeEach(() => {

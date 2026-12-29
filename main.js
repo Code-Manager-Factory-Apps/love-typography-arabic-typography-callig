@@ -28,14 +28,29 @@ const NAV_ITEMS = [
   { key: 'profile', href: '#profile', label: 'Profile' },
 ];
 
-function parseHash(rawHash) {
+function safeDecode(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return undefined;
+  }
+}
+
+export function parseHash(rawHash) {
   const cleaned = (rawHash || '').replace(/^#\/?/, '').trim();
   if (!cleaned) {
     return { route: 'home', param: undefined };
   }
   const slashIndex = cleaned.indexOf('/');
   const head = (slashIndex === -1 ? cleaned : cleaned.slice(0, slashIndex)).toLowerCase();
-  const tail = slashIndex === -1 ? undefined : decodeURIComponent(cleaned.slice(slashIndex + 1));
+  const rawTail = slashIndex === -1 ? undefined : cleaned.slice(slashIndex + 1);
+  const tail = rawTail === undefined ? undefined : safeDecode(rawTail);
+
+  if (rawTail !== undefined && tail === undefined) {
+    if (head === 'research') return { route: 'gallery', param: undefined };
+    if (head in ROUTES) return { route: head, param: undefined };
+    return { route: 'home', param: undefined };
+  }
 
   if (head === 'research') return { route: 'gallery', param: tail || undefined };
   if (head in ROUTES) {

@@ -42,24 +42,36 @@ export default function Studio({ boardId }) {
   const progress = useProgress();
   const savedBoard = boardId ? progress.boards.find((board) => board.id === boardId) : null;
 
+  const [initialLaunch] = useState(() => (savedBoard?.design ? null : consumeStudioLaunch()));
+
   const [design, setDesign] = useState(() => {
     if (savedBoard?.design) return savedBoard.design;
-    const launch = consumeStudioLaunch();
-    if (launch) {
-      const base = launch.side === 'ar' || isAr
+    if (initialLaunch) {
+      const base = initialLaunch.side === 'ar' || isAr
         ? mergePreset(initialDesign, ARABIC_CALLIGRAPHY_PRESETS[0].design)
         : initialDesign;
-      return mergePreset(base, launch);
+      return mergePreset(base, initialLaunch);
     }
     return isAr ? mergePreset(initialDesign, ARABIC_CALLIGRAPHY_PRESETS[0].design) : initialDesign;
   });
 
   const [tab, setTab] = useState('type');
-  const [glyphSet, setGlyphSet] = useState(() => (isAr ? 'ar' : 'en'));
-  const [notice, setNotice] = useState('');
+  const [glyphSet, setGlyphSet] = useState(() => (isAr || initialLaunch?.side === 'ar' ? 'ar' : 'en'));
+  const [notice, setNotice] = useState(() => {
+    if (savedBoard?.design) {
+      const isMissing = savedBoard.design.font.startsWith('local-') && !fonts.some((entry) => entry.id === savedBoard.design.font);
+      return isMissing
+        ? (isAr ? 'استخدمت هذه اللوحة خطاً محلياً. أعد اختيار ملف الخط للمتابعة.' : 'This board used a local font. Reselect that font to continue.')
+        : (isAr ? 'تم فتح اللوحة.' : 'Board reopened.');
+    }
+    if (initialLaunch?.label) {
+      return isAr ? `تم تطبيق: ${initialLaunch.label}` : `Applied: ${initialLaunch.label}`;
+    }
+    return '';
+  });
   const [busy, setBusy] = useState('');
   const [overflow, setOverflow] = useState(false);
-  const [activeGlyph, setActiveGlyph] = useState(() => (isAr ? 'لا' : 'A'));
+  const [activeGlyph, setActiveGlyph] = useState(() => (isAr || initialLaunch?.side === 'ar' ? 'لا' : 'A'));
   const [draggingKey, setDraggingKey] = useState(null);
 
   const canvasRef = useRef(null);
@@ -69,6 +81,7 @@ export default function Studio({ boardId }) {
   const dragRef = useRef(null);
   const dialDragRef = useRef(false);
   const rangeRef = useRef({ start: design.text.length, end: design.text.length });
+  const loadedBoardIdRef = useRef(boardId ?? null);
 
   const font = useMemo(() => fonts.find((entry) => entry.id === design.font), [design.font]);
   const family = useFontFamily(design.font, design.weight);
@@ -84,16 +97,25 @@ export default function Studio({ boardId }) {
   }, [isAr]);
 
   useEffect(() => {
-    if (savedBoard) {
-      setDesign(savedBoard.design);
-      rangeRef.current = { start: savedBoard.design.text.length, end: savedBoard.design.text.length };
+    const nextBoardId = boardId ?? null;
+    if (nextBoardId === loadedBoardIdRef.current) {
+      return;
+    }
+    loadedBoardIdRef.current = nextBoardId;
+
+    if (savedBoard?.design) {
+      const nextDesign = savedBoard.design;
+      const isMissing = nextDesign.font.startsWith('local-') && !fonts.some((entry) => entry.id === nextDesign.font);
+      setDesign(nextDesign);
+      rangeRef.current = { start: nextDesign.text.length, end: nextDesign.text.length };
       setNotice(
-        missingLocal
+        isMissing
           ? (isAr ? 'استخدمت هذه اللوحة خطاً محلياً. أعد اختيار ملف الخط للمتابعة.' : 'This board used a local font. Reselect that font to continue.')
           : (isAr ? 'تم فتح اللوحة.' : 'Board reopened.'),
       );
       return;
     }
+
     const launch = consumeStudioLaunch();
     if (launch) {
       setDesign((prev) => {
@@ -109,7 +131,7 @@ export default function Studio({ boardId }) {
         setNotice(isAr ? `تم تطبيق: ${launch.label}` : `Applied: ${launch.label}`);
       }
     }
-  }, [boardId, savedBoard, isAr, missingLocal]);
+  }, [boardId]);
 
   useEffect(() => {
     setGlyphSet(isAr || isArabicFont(design.font) || hasArabic(design.text) ? 'ar' : 'en');
@@ -357,7 +379,11 @@ export default function Studio({ boardId }) {
               )}
             </div>
             <div className="studio-sheet-caption">
-              <span>{isAr ? 'لوحة / 800 × 500 · اسحب النص للتحريك' : 'SPECIMEN / 800 × 500 · DRAG TO REPOSITION'}</span>
+              <span>
+                {activeDirection === 'free'
+                  ? (isAr ? 'لوحة / 800 × 500 · اسحب أي حرف لتحريكه بحرية' : 'SPECIMEN / 800 × 500 · DRAG ANY LETTER FREELY')
+                  : (isAr ? 'لوحة / 800 × 500 · اسحب النص للتحريك' : 'SPECIMEN / 800 × 500 · DRAG TO REPOSITION')}
+              </span>
               <span>
                 {design.font} · {design.weight}
                 {family === 'Arial' && !missingLocal && (isAr ? ' · معاينة بديلة' : ' · Fallback preview')}
