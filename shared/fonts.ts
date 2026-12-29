@@ -4,6 +4,8 @@ export type FontEntry = {
   weights: number[];
   url: string;
   licenseUrl: string;
+  script?: 'latin' | 'arabic';
+  designer?: string;
 };
 
 export type LoadedFont = {
@@ -104,7 +106,97 @@ export const fonts: FontEntry[] = [
     url: 'https://fonts.google.com/specimen/Space+Mono',
     licenseUrl: OFL_URL,
   },
+  // Arabic (OFL)
+  {
+    id: 'Amiri',
+    name: 'Amiri',
+    weights: [400, 700],
+    url: 'https://fonts.google.com/specimen/Amiri',
+    licenseUrl: OFL_URL,
+    script: 'arabic',
+    designer: 'Khaled Hosny',
+  },
+  {
+    id: 'Reem Kufi',
+    name: 'Reem Kufi',
+    weights: [400, 500, 600, 700],
+    url: 'https://fonts.google.com/specimen/Reem+Kufi',
+    licenseUrl: OFL_URL,
+    script: 'arabic',
+    designer: 'Khaled Hosny',
+  },
+  {
+    id: 'Noto Naskh Arabic',
+    name: 'Noto Naskh Arabic',
+    weights: [400, 500, 600, 700],
+    url: 'https://fonts.google.com/specimen/Noto+Naskh+Arabic',
+    licenseUrl: OFL_URL,
+    script: 'arabic',
+    designer: 'Google',
+  },
+  {
+    id: 'Aref Ruqaa',
+    name: 'Aref Ruqaa',
+    weights: [400, 700],
+    url: 'https://fonts.google.com/specimen/Aref+Ruqaa',
+    licenseUrl: OFL_URL,
+    script: 'arabic',
+    designer: 'Khaled Hosny & Abdullah Aref',
+  },
+  {
+    id: 'Cairo',
+    name: 'Cairo',
+    weights: [400, 500, 600, 700],
+    url: 'https://fonts.google.com/specimen/Cairo',
+    licenseUrl: OFL_URL,
+    script: 'arabic',
+    designer: 'Mohamed Gaber',
+  },
+  {
+    id: 'Scheherazade New',
+    name: 'Scheherazade New',
+    weights: [400, 500, 600, 700],
+    url: 'https://fonts.google.com/specimen/Scheherazade+New',
+    licenseUrl: OFL_URL,
+    script: 'arabic',
+    designer: 'SIL International',
+  },
+  {
+    id: 'Tajawal',
+    name: 'Tajawal',
+    weights: [400, 500, 700],
+    url: 'https://fonts.google.com/specimen/Tajawal',
+    licenseUrl: OFL_URL,
+    script: 'arabic',
+    designer: 'Boutros International',
+  },
+  {
+    id: 'Markazi Text',
+    name: 'Markazi Text',
+    weights: [400, 500, 600, 700],
+    url: 'https://fonts.google.com/specimen/Markazi+Text',
+    licenseUrl: OFL_URL,
+    script: 'arabic',
+    designer: 'Borna Izadpanah & Florian Runge',
+  },
 ];
+
+export const ARABIC_FONT_IDS: readonly string[] = [
+  'Amiri',
+  'Reem Kufi',
+  'Noto Naskh Arabic',
+  'Aref Ruqaa',
+  'Cairo',
+  'Scheherazade New',
+  'Tajawal',
+  'Markazi Text',
+];
+
+export function isArabicFont(id: string): boolean {
+  if (ARABIC_FONT_IDS.includes(id)) return true;
+  const entry = fonts.find((f) => f.id === id);
+  return entry?.script === 'arabic';
+}
 
 const fontCache = new Map<string, Promise<LoadedFont>>();
 let aliasCounter = 0;
@@ -140,22 +232,54 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   return btoa(binary);
 }
 
-function extractLatinWoff2Url(cssText: string): string {
-  const latinBlock = /\/\*\s*latin\s*\*\/\s*@font-face\s*\{([^}]*)\}/i.exec(cssText);
-  const blockBody = latinBlock ? latinBlock[1] : cssText;
-  const srcMatch = /src:\s*url\((['"]?)([^)'"]+\.woff2[^)'"]*)\1\)/i.exec(blockBody)
-    || /src:\s*url\((['"]?)([^)'"]+)\1\)/i.exec(blockBody);
-  if (!srcMatch?.[2]) {
-    throw new Error('Could not locate a Latin WOFF2 font URL in Google Fonts stylesheet.');
+type FontFaceBlock = {
+  subset: string;
+  url: string;
+  unicodeRange?: string;
+};
+
+function parseFontFaceBlocks(cssText: string): FontFaceBlock[] {
+  const blocks: FontFaceBlock[] = [];
+  const pattern = /(?:\/\*\s*([a-z0-9-]+)\s*\*\/\s*)?@font-face\s*\{([^}]*)\}/gi;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(cssText)) !== null) {
+    const subset = (match[1] ?? '').toLowerCase();
+    const body = match[2];
+    const srcMatch = /src:\s*url\((['"]?)([^)'"]+\.woff2[^)'"]*)\1\)/i.exec(body)
+      || /src:\s*url\((['"]?)([^)'"]+)\1\)/i.exec(body);
+    if (!srcMatch?.[2]) continue;
+    const rangeMatch = /unicode-range:\s*([^;]+)/i.exec(body);
+    blocks.push({
+      subset,
+      url: srcMatch[2],
+      unicodeRange: rangeMatch?.[1]?.trim(),
+    });
   }
-  return srcMatch[2];
+  return blocks;
 }
 
-async function registerFontFace(alias: string, buffer: ArrayBuffer, weight = 400): Promise<void> {
+async function fetchFontBuffer(url: string, id: string): Promise<ArrayBuffer> {
+  const fontRes = await fetch(url);
+  if (!fontRes.ok) {
+    throw new Error(`Failed to fetch WOFF2 binary for "${id}" (${fontRes.status}).`);
+  }
+  return fontRes.arrayBuffer();
+}
+
+async function registerFontFace(
+  alias: string,
+  buffer: ArrayBuffer,
+  weight = 400,
+  unicodeRange?: string,
+): Promise<void> {
   if (typeof FontFace === 'undefined' || typeof document === 'undefined' || !document.fonts) {
     return;
   }
-  const face = new FontFace(alias, buffer, { weight: String(weight) });
+  const descriptors: FontFaceDescriptors = { weight: String(weight) };
+  if (unicodeRange) {
+    descriptors.unicodeRange = unicodeRange;
+  }
+  const face = new FontFace(alias, buffer, descriptors);
   await face.load();
   document.fonts.add(face);
 }
@@ -196,16 +320,44 @@ export function loadFont(id: string, weight: number): Promise<LoadedFont> {
       throw new Error(`Failed to fetch stylesheet for "${id}" (${cssRes.status}).`);
     }
     const cssText = await cssRes.text();
-    const woff2Url = extractLatinWoff2Url(cssText);
-
-    const fontRes = await fetch(woff2Url);
-    if (!fontRes.ok) {
-      throw new Error(`Failed to fetch WOFF2 binary for "${id}" (${fontRes.status}).`);
-    }
-    const buffer = await fontRes.arrayBuffer();
-    const mime = detectFontMime(new Uint8Array(buffer)) ?? 'font/woff2';
+    const blocks = parseFontFaceBlocks(cssText);
     const alias = makeSafeAlias(id, resolvedWeight);
-    await registerFontFace(alias, buffer, resolvedWeight);
+
+    if (isArabicFont(id)) {
+      const arabicBlock = blocks.find((b) => b.subset === 'arabic')
+        ?? blocks.find((b) => b.unicodeRange && /0600/i.test(b.unicodeRange))
+        ?? blocks[0];
+      if (!arabicBlock) {
+        throw new Error(`Could not locate an Arabic WOFF2 font URL in Google Fonts stylesheet for "${id}".`);
+      }
+      const latinBlock = blocks.find((b) => b.subset === 'latin');
+      const [arabicBuffer, latinBuffer] = await Promise.all([
+        fetchFontBuffer(arabicBlock.url, id),
+        latinBlock && latinBlock.url !== arabicBlock.url
+          ? fetchFontBuffer(latinBlock.url, id).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+
+      await registerFontFace(alias, arabicBuffer, resolvedWeight, arabicBlock.unicodeRange);
+      if (latinBuffer && latinBlock) {
+        await registerFontFace(alias, latinBuffer, resolvedWeight, latinBlock.unicodeRange);
+      }
+
+      const mime = detectFontMime(new Uint8Array(arabicBuffer)) ?? 'font/woff2';
+      return {
+        family: alias,
+        dataUrl: `data:${mime};base64,${arrayBufferToBase64(arabicBuffer)}`,
+      };
+    }
+
+    const latinBlock = blocks.find((b) => b.subset === 'latin') ?? blocks[0];
+    if (!latinBlock) {
+      throw new Error('Could not locate a Latin WOFF2 font URL in Google Fonts stylesheet.');
+    }
+
+    const buffer = await fetchFontBuffer(latinBlock.url, id);
+    const mime = detectFontMime(new Uint8Array(buffer)) ?? 'font/woff2';
+    await registerFontFace(alias, buffer, resolvedWeight, latinBlock.unicodeRange);
 
     return {
       family: alias,
