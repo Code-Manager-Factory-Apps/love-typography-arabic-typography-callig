@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { DirectionMode } from './side';
 
 export type Level = 'Beginner' | 'Intermediate' | 'Expert';
 export const LEVELS: readonly Level[] = ['Beginner', 'Intermediate', 'Expert'];
@@ -13,6 +14,12 @@ export type Design = {
   align: 'left' | 'center' | 'right';
   casing: 'none' | 'uppercase' | 'lowercase';
   guides: boolean;
+  direction?: DirectionMode;
+  angle?: number;
+  mirror?: boolean;
+  rtl?: boolean;
+  presetId?: string;
+  offsets?: Record<string, { x: number; y: number }>;
 };
 
 export type State = {
@@ -35,9 +42,15 @@ export type StorageAdapter = {
 
 const KEY = 'typolab.v1';
 const MAX_IMPORT_BYTES = 1_048_576;
-const LESSON_IDS = new Set([
+const DIRECTION_MODES = new Set<DirectionMode>([
+  'straight', 'vertical', 'radial', 'diagonal', 'free', 'mirror',
+]);
+
+export const LESSON_IDS = new Set([
   'anatomy', 'families', 'emphasis', 'spacing', 'hierarchy', 'alignment',
   'grids', 'optical', 'micro',
+  'ar-aqsam', 'ar-nasha', 'ar-naskh', 'ar-kufi', 'ar-thuluth', 'ar-diwani',
+  'ar-ruqaa', 'ar-muhaqqaq', 'ar-huruf', 'ar-tibaah',
 ]);
 
 export function defaultState(): State {
@@ -69,7 +82,53 @@ function validateDesign(value: unknown): Design {
   if (align !== 'left' && align !== 'center' && align !== 'right') throw new TypeError('Invalid alignment.');
   if (casing !== 'none' && casing !== 'uppercase' && casing !== 'lowercase') throw new TypeError('Invalid casing.');
   if (typeof guides !== 'boolean') throw new TypeError('Invalid guide setting.');
-  return { text, font, weight, size, tracking, leading, align, casing, guides };
+
+  const result: Design = { text, font, weight, size, tracking, leading, align, casing, guides };
+
+  if (value.direction !== undefined) {
+    if (typeof value.direction !== 'string' || !DIRECTION_MODES.has(value.direction as DirectionMode)) {
+      throw new TypeError('Invalid direction mode.');
+    }
+    result.direction = value.direction as DirectionMode;
+  }
+  if (value.angle !== undefined) {
+    if (typeof value.angle !== 'number' || !Number.isFinite(value.angle) || value.angle < -360 || value.angle > 360) {
+      throw new TypeError('Invalid angle.');
+    }
+    result.angle = value.angle;
+  }
+  if (value.mirror !== undefined) {
+    if (typeof value.mirror !== 'boolean') throw new TypeError('Invalid mirror setting.');
+    result.mirror = value.mirror;
+  }
+  if (value.rtl !== undefined) {
+    if (typeof value.rtl !== 'boolean') throw new TypeError('Invalid RTL setting.');
+    result.rtl = value.rtl;
+  }
+  if (value.presetId !== undefined) {
+    if (typeof value.presetId !== 'string' || value.presetId.length > 100) {
+      throw new TypeError('Invalid preset ID.');
+    }
+    result.presetId = value.presetId;
+  }
+  if (value.offsets !== undefined) {
+    if (!isRecord(value.offsets)) throw new TypeError('Invalid glyph offsets.');
+    const cleanOffsets: Record<string, { x: number; y: number }> = {};
+    for (const [key, offset] of Object.entries(value.offsets)) {
+      if (
+        key.length > 100 ||
+        !isRecord(offset) ||
+        typeof offset.x !== 'number' || !Number.isFinite(offset.x) ||
+        typeof offset.y !== 'number' || !Number.isFinite(offset.y)
+      ) {
+        throw new TypeError('Invalid glyph offsets.');
+      }
+      cleanOffsets[key] = { x: offset.x, y: offset.y };
+    }
+    result.offsets = cleanOffsets;
+  }
+
+  return result;
 }
 
 function validateState(value: unknown): State {
@@ -130,7 +189,14 @@ export const storage: StorageAdapter = {
 
 function freezeState(value: State): State {
   for (const result of Object.values(value.results)) Object.freeze(result);
-  for (const board of value.boards) { Object.freeze(board.design); Object.freeze(board); }
+  for (const board of value.boards) {
+    if (board.design.offsets) {
+      for (const offset of Object.values(board.design.offsets)) Object.freeze(offset);
+      Object.freeze(board.design.offsets);
+    }
+    Object.freeze(board.design);
+    Object.freeze(board);
+  }
   Object.freeze(value.results);
   Object.freeze(value.days);
   Object.freeze(value.boards);
